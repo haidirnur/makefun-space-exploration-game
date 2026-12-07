@@ -4,7 +4,7 @@
 // directory and writes /output/dossier.json with buildDossier from the
 // kit's vendor/makefun-game.ts. Outside the grader, MAKEFUN_OUTPUT_DIR
 // stands in for /output. Node 22, standard library only.
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -26,10 +26,21 @@ function copyTree(name: string): void {
   cpSync(src, join(outDir, name), { recursive: true });
 }
 
-rmSync(outDir, { recursive: true, force: true });
-mkdirSync(outDir, { recursive: true });
+// The grader hands us a fresh, empty /output that is a mount point: it
+// cannot be removed, recreated or chmodded (EACCES/EPERM, exit 1), so
+// clear only the entries inside it and never the directory itself.
+if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
+for (const entry of readdirSync(outDir)) {
+  rmSync(join(outDir, entry), { recursive: true, force: true });
+}
 copyTree('game');
 copyTree('screenshots');
+
+// Fail fast when a copy did not land: buildDossier would refuse the
+// entry anyway, but a missing index.html here names the cause.
+if (!existsSync(join(outDir, 'game', 'index.html'))) {
+  throw new Error('game/index.html did not land in the output directory');
+}
 
 const dossier = buildDossier(outDir, caps);
 writeFileSync(join(outDir, 'dossier.json'), dossier);
